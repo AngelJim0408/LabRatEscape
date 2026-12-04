@@ -115,18 +115,14 @@ public class RatCarry : MonoBehaviour
 
         var pos = Camera.main.cameraToWorldMatrix;
         Vector3 check = pos.MultiplyPoint3x4(new Vector3(0,0,-0.5F));
-        float maxX = roomGenerator.tilesX * roomGenerator.tileSize;
-        float maxZ = roomGenerator.tilesZ * roomGenerator.tileSize;
-        
         if(check.y < 0){}                               //catches when object is placed out of bounds
-        else if(0 > check.z || check.z > maxZ){} 
-        else if(0 > check.x || check.x > maxX){}
+        else if(roomGenerator != null && !roomGenerator.IsInsideLab(check)){}   //outside the rooms or inside a wall
         else if (objectsInRange.Count != 0) {           //if object is being put into another
             conflObject = objectsInRange[objectsInRange.Count - 1];
             float heightofObject = conflObject.GetComponent<Collider>().bounds.max.y;
             carriedObject.transform.position = new Vector3(check.x, heightofObject + 0.02F, check.z);
         }
-        else{   //object is safe to be placed
+        else{   
             carriedObject.transform.position = check;
         }
         carriedObject = null;

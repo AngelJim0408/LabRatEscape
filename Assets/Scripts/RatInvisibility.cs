@@ -10,6 +10,10 @@ using UnityEngine.InputSystem;
 public class RatInvisibility : MonoBehaviour
 {
     public static bool Active { get; private set; }
+    public static float Remaining { get; private set; }      // seconds of invisibility left
+    public static float Duration { get; private set; }       // length of the current invisibility (for the timer bar)
+    public static bool CheeseInRange { get; private set; }   // rat is close enough to eat a cheese
+    public static event System.Action<float> Activated;      // fired when cheese is eaten (seconds) - GameUI shows the popup
 
     public float eatDistance = 0.6f;     // how close the rat must be to the cheese (metres)
 
@@ -18,12 +22,14 @@ public class RatInvisibility : MonoBehaviour
     static Texture2D tint;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Active = false; tint = null; }
+    static void ResetStatics() { Active = false; Remaining = 0f; Duration = 0f; CheeseInRange = false; Activated = null; tint = null; }
 
     public void Activate(float seconds)
     {
         remaining = Mathf.Max(0.1f, seconds);   // eating more cheese restarts the timer
         Active = true;
+        Remaining = Duration = remaining;
+        Activated?.Invoke(remaining);
     }
 
     void Update()
@@ -32,9 +38,11 @@ public class RatInvisibility : MonoBehaviour
         {
             remaining -= Time.deltaTime;
             if (remaining <= 0f) { remaining = 0f; Active = false; }
+            Remaining = remaining;
         }
 
         nearest = FindNearestCheese();
+        CheeseInRange = nearest != null;
         if (nearest != null && QPressed())
         {
             Activate(nearest.invisibleSeconds);
@@ -67,11 +75,13 @@ public class RatInvisibility : MonoBehaviour
 #endif
     }
 
-    void OnDestroy() { Active = false; }
+    void OnDestroy() { Active = false; Remaining = 0f; CheeseInRange = false; }
+    void OnDisable() { CheeseInRange = false; }
 
     void OnGUI()
     {
-        if (nearest != null)
+        bool fancyUI = GameUI.Instance != null;   // GameUI draws the prompt + timer; these labels are the fallback
+        if (nearest != null && !fancyUI)
             GUI.Label(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.6f, 220, 24), "Press Q to eat cheese");
         if (!Active) return;
         if (tint == null)
@@ -81,6 +91,6 @@ public class RatInvisibility : MonoBehaviour
             tint.Apply();
         }
         GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), tint);
-        GUI.Label(new Rect(12, 10, 400, 24), $"INVISIBLE  {Mathf.CeilToInt(remaining)}s");
+        if (!fancyUI) GUI.Label(new Rect(12, 10, 400, 24), $"INVISIBLE  {Mathf.CeilToInt(remaining)}s");
     }
 }
