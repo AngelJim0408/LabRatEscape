@@ -41,6 +41,7 @@ public class ScientistAI : MonoBehaviour
 
     enum State { Patrol, Chase, Grabbed }
     State state = State.Patrol;
+    public bool IsChasing => state == State.Chase;   // used by SoundManager (alert + chase music)
     CharacterController cc;
     Collider playerCol;
     int index, dir = 1;

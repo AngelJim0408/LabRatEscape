@@ -13,6 +13,9 @@ public class RatCarry : MonoBehaviour
     [SerializeField]
     private CarryableObject carriedObject;
 
+    private CarryableObject conflObject;
+    private LabLevelGenerator roomGenerator;
+
     [SerializeField]
     private List<CarryableObject> objectsInRange;
     [SerializeField]
@@ -30,6 +33,7 @@ public class RatCarry : MonoBehaviour
 
     private void Awake() {
        _interactAction = InputSystem.actions.FindAction("Interact");
+       roomGenerator = FindFirstObjectByType<LabLevelGenerator>();
     }
 
     private void FixedUpdate() {
@@ -107,6 +111,19 @@ public class RatCarry : MonoBehaviour
         if (objRb) {
             objRb.isKinematic = false;
             objRb.detectCollisions = true;
+        }
+
+        var pos = Camera.main.cameraToWorldMatrix;
+        Vector3 check = pos.MultiplyPoint3x4(new Vector3(0,0,-0.5F));
+        if(check.y < 0){}                               //catches when object is placed out of bounds
+        else if(roomGenerator != null && !roomGenerator.IsInsideLab(check)){}   //outside the rooms or inside a wall
+        else if (objectsInRange.Count != 0) {           //if object is being put into another
+            conflObject = objectsInRange[objectsInRange.Count - 1];
+            float heightofObject = conflObject.GetComponent<Collider>().bounds.max.y;
+            carriedObject.transform.position = new Vector3(check.x, heightofObject + 0.02F, check.z);
+        }
+        else{   
+            carriedObject.transform.position = check;
         }
         carriedObject = null;
     }
