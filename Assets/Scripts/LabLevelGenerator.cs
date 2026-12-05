@@ -52,6 +52,17 @@ public class LabLevelGenerator : MonoBehaviour
     public List<Entry> pickups = new List<Entry>();     // CheeseWedge
     [Tooltip("How many seconds of invisibility one cheese gives. The on-screen timer adapts to this.")]
     [Min(1f)] public float cheeseInvisibleSeconds = 10f;
+    [Tooltip("Chance that a cheese is an orange SPEED cheese instead of the yellow invisibility one.")]
+    [Range(0f, 1f)] public float speedCheeseChance = 0.35f;
+    [Min(0.1f)] public float speedBoostSeconds = 8f;
+    [Tooltip("Rat speed is multiplied by this while the speed boost lasts.")]
+    [Min(1f)] public float speedBoostMultiplier = 1.8f;
+    public Color speedCheeseColor = new Color(1f, 0.45f, 0.05f);
+    [Tooltip("Chance that a cheese is secretly ROTTEN. It looks like a normal yellow/orange cheese but slows the rat down.")]
+    [Range(0f, 1f)] public float rottenCheeseChance = 0.2f;
+    [Min(0.1f)] public float rottenSlowSeconds = 6f;
+    [Tooltip("Rat speed is multiplied by this while slowed by rotten cheese.")]
+    [Range(0.05f, 1f)] public float rottenSlowMultiplier = 0.5f;
     [Header("Hazards")]
     public List<Entry> hazards = new List<Entry>();     // Scientist
     [Header("Wall decor (no collider)")]
@@ -79,7 +90,8 @@ public class LabLevelGenerator : MonoBehaviour
     public Vector2Int furnitureCount = new Vector2Int(6, 9);
     public Vector2Int floorPropCount = new Vector2Int(4, 8);
     public Vector2Int wallPieceCount = new Vector2Int(2, 4);
-    public Vector2Int hazardCount = new Vector2Int(1, 1);
+    [Tooltip("Min/max scientists per game (picked at random each time, up to 3).")]
+    public Vector2Int hazardCount = new Vector2Int(1, 3);
     public Vector2Int wallDecorCount = new Vector2Int(2, 4);
     public Vector2Int floorPickupCount = new Vector2Int(3, 6);
     public Vector2Int clutterPerSurface = new Vector2Int(0, 3);
@@ -102,6 +114,8 @@ public class LabLevelGenerator : MonoBehaviour
     public float viewDistance = 3f;
     public float viewAngle = 70f;
     public float grabDistance = 0.6f;
+    [Tooltip("Scientist flies around on rocket hover boots (visual only).")]
+    public bool scientistHoverBoots = true;
 
     [Header("Ceiling")]
     public bool buildCeiling = true;
@@ -696,22 +710,31 @@ public class LabLevelGenerator : MonoBehaviour
 
     void PlaceHazards()
     {
-        int n = Mathf.Min(1, rng.Next(hazardCount.x, hazardCount.y + 1));   // only one scientist allowed
+        // 1-3 scientists, a new random number every game.
+        int lo = Mathf.Clamp(Mathf.Min(hazardCount.x, hazardCount.y), 1, 3);
+        int hi = Mathf.Clamp(Mathf.Max(hazardCount.x, hazardCount.y), lo, 3);
+        int n = rng.Next(lo, hi + 1);
+        var usedRooms = new HashSet<int>();
         for (int i = 0; i < n; i++)
         {
             Entry e = Pick(hazards);
             if (e == null) return;
             // Patrol a room other than the start room, so the rat isn't grabbed straight away.
+            // Each scientist gets their own room when there are enough rooms.
             var candidates = new List<int>();
             for (int r = 0; r < rooms.Count; r++) if (r != startRoom || rooms.Count == 1) candidates.Add(r);
+            var order = Shuffled(candidates);
+            order.Sort((a, b) => usedRooms.Contains(a).CompareTo(usedRooms.Contains(b)));   // unused rooms first
             List<Vector3> pts = null;
             bool loop = false;
-            foreach (int r in Shuffled(candidates))
+            int room = -1;
+            foreach (int r in order)
             {
                 UseRoom(r);
                 pts = FindPatrolPath(rng.Next(patrolPoints.x, patrolPoints.y + 1), out loop);
-                if (pts != null) break;
+                if (pts != null) { room = r; break; }
             }
+            if (room >= 0) usedRooms.Add(room);
             if (pts == null) { Debug.LogWarning("LabLevelGenerator: no clear patrol path found for a scientist (room too crowded?)"); continue; }
 
             var go = Instantiate(e.prefab, Vector3.zero, Quaternion.identity, root);
@@ -726,6 +749,7 @@ public class LabLevelGenerator : MonoBehaviour
             cc.stepOffset = 0.05f;
 
             go.AddComponent<LevelHazard>();
+            if (scientistHoverBoots) go.AddComponent<HoverBoots>();   // rocket boots: floats + fire jets (visual only)
             var ai = go.AddComponent<ScientistAI>();
             // "Dumb" scientist: values are capped here so old Inspector values can't make it smarter.
             ai.walkSpeed = Mathf.Min(walkSpeed, 0.9f);
@@ -850,7 +874,23 @@ public class LabLevelGenerator : MonoBehaviour
         bc.center = go.transform.InverseTransformPoint(b.center);
         Vector3 s = go.transform.InverseTransformVector(b.size * 1.3f);
         bc.size = new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
-        go.AddComponent<LevelPickup>().invisibleSeconds = cheeseInvisibleSeconds;
+        var pickup = go.AddComponent<LevelPickup>();
+        pickup.invisibleSeconds = cheeseInvisibleSeconds;
+        if (rng.NextDouble() < speedCheeseChance)
+        {
+            pickup.kind = LevelPickup.Kind.Speed;
+            pickup.speedSeconds = speedBoostSeconds;
+            pickup.speedMultiplier = speedBoostMultiplier;
+            pickup.Tint(speedCheeseColor);
+            go.name = "SpeedCheese";
+        }
+        if (rng.NextDouble() < rottenCheeseChance)
+        {
+            pickup.looksLike = pickup.kind;          // keeps its yellow/orange look, so you can't tell
+            pickup.kind = LevelPickup.Kind.Rotten;
+            pickup.slowSeconds = rottenSlowSeconds;
+            pickup.slowMultiplier = rottenSlowMultiplier;
+        }
     }
 
     void AddBox(GameObject go, Bounds b, bool trigger)
@@ -924,6 +964,7 @@ public class LabLevelGenerator : MonoBehaviour
     void FitRat(GameObject rat)
     {
         if (rat.GetComponent<RatInvisibility>() == null) rat.AddComponent<RatInvisibility>();   // Q to eat cheese
+        if (rat.GetComponent<RatSpeedBoost>() == null) rat.AddComponent<RatSpeedBoost>();       // orange cheese = speed boost
         if (ratVisual != null)
         {
             foreach (var r in rat.GetComponents<MeshRenderer>()) r.enabled = false;

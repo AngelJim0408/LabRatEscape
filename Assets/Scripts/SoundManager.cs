@@ -21,8 +21,8 @@ public class SoundManager : MonoBehaviour
     CharacterController playerCC;
     bool wasGrounded = true;
     float airTime, stepTimer, scanTimer;
-    bool wasCloaked;
-    int lastWarnSecond = -1;
+    bool wasCloaked, wasFast;
+    int lastWarnSecond = -1, lastSpeedWarnSecond = -1;
     bool anyChasing;
     readonly List<ScientistAI> scientists = new List<ScientistAI>();
     readonly Dictionary<ScientistAI, float> sciStepTimer = new Dictionary<ScientistAI, float>();
@@ -56,6 +56,8 @@ public class SoundManager : MonoBehaviour
         chase = MakeSource("Chase", true, false);
 
         RatInvisibility.Activated += OnCheese;
+        RatSpeedBoost.Activated += OnSpeedCheese;
+        RatRottenSlow.Activated += OnRottenCheese;
         ScientistAI.PlayerGrabbed += OnGrabbed;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -65,6 +67,8 @@ public class SoundManager : MonoBehaviour
         if (Instance != this) return;
         Instance = null;
         RatInvisibility.Activated -= OnCheese;
+        RatSpeedBoost.Activated -= OnSpeedCheese;
+        RatRottenSlow.Activated -= OnRottenCheese;
         ScientistAI.PlayerGrabbed -= OnGrabbed;
         SceneManager.sceneLoaded -= OnSceneLoaded;
     }
@@ -92,7 +96,7 @@ public class SoundManager : MonoBehaviour
         player = null; playerCC = null;
         scientists.Clear(); sciStepTimer.Clear(); carryState.Clear();
         wasCloaked = false; anyChasing = false; chaseTarget = 0f; chase.volume = 0f; chase.Stop();
-        lastWarnSecond = -1;
+        lastWarnSecond = -1; wasFast = false; lastSpeedWarnSecond = -1;
         lastState = (GameUI.State)(-1);
     }
 
@@ -216,6 +220,17 @@ public class SoundManager : MonoBehaviour
         else lastWarnSecond = -1;
         wasCloaked = cloaked;
 
+        //  speed boost (orange cheese) - same sounds as the cloak
+        bool fast = RatSpeedBoost.Active;
+        if (wasFast && !fast) Play("cloak_off", 0.8f);
+        if (fast)
+        {
+            int sec = Mathf.CeilToInt(RatSpeedBoost.Remaining);
+            if (sec <= 3 && sec != lastSpeedWarnSecond && sec > 0) { Play("cloak_warn", 0.7f); lastSpeedWarnSecond = sec; }
+        }
+        else lastSpeedWarnSecond = -1;
+        wasFast = fast;
+
         //  refresh scientists / carryable items now and then 
         scanTimer -= dt;
         if (scanTimer <= 0f)
@@ -240,7 +255,7 @@ public class SoundManager : MonoBehaviour
             carryState[rb] = rb.isKinematic;
         }
 
-        //  scientists: 3D footsteps + spotted alert + chase music
+        //  scientists: 3D rocket-boot thrusters + spotted alert + chase music
         bool chasing = false;
         foreach (var s in scientists)
         {
@@ -250,6 +265,20 @@ public class SoundManager : MonoBehaviour
             if (cc == null) continue;
             Vector3 v = cc.velocity;
             float speed = new Vector2(v.x, v.z).magnitude;
+
+            // Hover boots: a looping thruster roar that gets louder and higher as he speeds up.
+            var thr = s.GetComponent<AudioSource>();
+            if (thr != null && thr.loop && thr.clip != null)
+            {
+                float k = Mathf.Clamp01(speed / 1.5f);
+                float targetVol = (0.35f + 0.65f * k) * sfxVolume * masterVolume * 0.8f;
+                float targetPitch = 0.88f + 0.22f * k + (s.IsChasing ? 0.08f : 0f);
+                thr.volume = Mathf.MoveTowards(thr.volume, targetVol, dt * 2f);
+                thr.pitch = Mathf.MoveTowards(thr.pitch, targetPitch, dt * 0.8f);
+                if (!thr.isPlaying) thr.Play();
+                continue;
+            }
+
             sciStepTimer.TryGetValue(s, out float t);
             if (speed > 0.15f)
             {
@@ -285,6 +314,15 @@ public class SoundManager : MonoBehaviour
         src.minDistance = 1f;
         src.maxDistance = 14f;
         src.dopplerLevel = 0f;
+        var thruster = Get("sci_thruster");   // rocket boots hum instead of footsteps
+        if (thruster != null)
+        {
+            src.clip = thruster;
+            src.loop = true;
+            src.volume = 0f;
+            src.Play();
+            src.time = Random.Range(0f, thruster.length * 0.9f);   // several scientists don't hum in sync
+        }
     }
 
     //  events
@@ -297,6 +335,23 @@ public class SoundManager : MonoBehaviour
     }
 
     void CloakOn() => Play("cloak_on", 0.8f);
+
+    void OnRottenCheese(float seconds)
+    {
+        Play("cheese_eat", 0.9f);
+        CancelInvoke(nameof(RottenSting));
+        Invoke(nameof(RottenSting), 0.2f);
+    }
+
+    void RottenSting() => Play("rotten_cheese", 0.9f);   // sad "wah wah wah waaah"
+
+    void OnSpeedCheese(float seconds)
+    {
+        Play("cheese_eat", 0.9f);
+        CancelInvoke(nameof(CloakOn));
+        Invoke(nameof(CloakOn), 0.25f);
+        lastSpeedWarnSecond = -1;
+    }
 
     void OnGrabbed(GameObject p)
     {

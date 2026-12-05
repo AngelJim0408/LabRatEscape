@@ -188,7 +188,8 @@ public class ScientistAI : MonoBehaviour
         }
         // Hold the rat in front of the chest.
         var hold = new GameObject("GrabPoint").transform;
-        hold.SetParent(transform, false);
+        var boots = GetComponent<HoverBoots>();
+        hold.SetParent(boots != null && boots.Visual != null ? boots.Visual : transform, false);   // move with the floating body
         hold.localPosition = new Vector3(0f, 1.1f, 0.5f);
         player.SetParent(hold, true);
         player.localPosition = Vector3.zero;

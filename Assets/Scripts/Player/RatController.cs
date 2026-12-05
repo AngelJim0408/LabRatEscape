@@ -14,6 +14,13 @@ public class RatController : MonoBehaviour
     [Header("Movement Settings")]
     [SerializeField]
     private float speed;
+
+    /// <summary>Set by RatSpeedBoost while the orange cheese is active.</summary>
+    public float BoostMultiplier { get; set; } = 1f;
+    /// <summary>Set by RatRottenSlow after eating a rotten cheese.</summary>
+    public float SlowMultiplier { get; set; } = 1f;
+    /// <summary>Total multiplier on horizontal speed.</summary>
+    public float SpeedMultiplier => BoostMultiplier * SlowMultiplier;
     
     [Header("Jump Settings")]
     [SerializeField]
@@ -36,6 +43,7 @@ public class RatController : MonoBehaviour
     void Awake()
     {
         controller = gameObject.GetComponent<CharacterController>();
+        if (GetComponent<RatTrail>() == null) gameObject.AddComponent<RatTrail>();   // dust/sparkle trail when walking
        _moveAction = InputSystem.actions.FindAction("Move");
        _jumpAction = InputSystem.actions.FindAction("Jump");
     }
@@ -58,7 +66,8 @@ public class RatController : MonoBehaviour
         verticalVelocity = currentCoyoteTime > 0 ? -0.1f : verticalVelocity + Mathf.Max(-fallForce * Time.deltaTime, -maxFallSpeed); // Gravity
 
         // Combined
-        Vector3 local = new Vector3(movementHorizontalVector.x, verticalVelocity, movementHorizontalVector.y) * speed;
+        float horizontalSpeed = speed * SpeedMultiplier;
+        Vector3 local = new Vector3(movementHorizontalVector.x * horizontalSpeed, verticalVelocity * speed, movementHorizontalVector.y * horizontalSpeed);
         Vector3 movementVector = transform.right * local.x + Vector3.up * local.y + transform.forward * local.z;
 controller.Move(movementVector * Time.deltaTime);
     }

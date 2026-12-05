@@ -27,6 +27,8 @@ public class GameUI : MonoBehaviour
     static readonly Color Green = new Color(0.35f, 1.00f, 0.60f);
     static readonly Color Amber = new Color(1.00f, 0.72f, 0.22f);
     static readonly Color Cheese = new Color(1.00f, 0.86f, 0.30f);
+    static readonly Color Orange = new Color(1.00f, 0.50f, 0.10f);   // speed cheese
+    static readonly Color Rotten = new Color(0.45f, 0.90f, 0.25f);   // rotten cheese
     static readonly Color Dim   = new Color(0.60f, 0.72f, 0.80f);
     static readonly Color Deep  = new Color(0.01f, 0.03f, 0.06f, 0.94f);
 
@@ -46,7 +48,9 @@ public class GameUI : MonoBehaviour
     // cheese / invisibility HUD
     RectTransform cloakBox, cloakFill, popup;
     Image cloakFillImg, cloakEdge;
-    Text cloakTime, popupSub, cheesePrompt;
+    Text cloakTime, popupSub, popupTitle, popupHeader, cheesePrompt;
+    RectTransform speedBox, speedFill, slowBox, slowFill;
+    Text speedTime, slowTime;
     RawImage cloakVignette;
     CanvasGroup popupGroup, offlineGroup;
     float popupTimer = -1f, offlineTimer = -1f;
@@ -86,13 +90,15 @@ public class GameUI : MonoBehaviour
         foreach (var s in scanlines) s.transform.SetAsLastSibling();   // scanlines over everything
         SceneManager.sceneLoaded += OnSceneLoaded;
         RatInvisibility.Activated += OnCloak;
+        RatSpeedBoost.Activated += OnSpeed;
+        RatRottenSlow.Activated += OnRotten;
     }
 
     void Start() => BeginScene();
 
     void OnDestroy()
     {
-        if (Instance == this) { Instance = null; SceneManager.sceneLoaded -= OnSceneLoaded; RatInvisibility.Activated -= OnCloak; Time.timeScale = 1f; }
+        if (Instance == this) { Instance = null; SceneManager.sceneLoaded -= OnSceneLoaded; RatInvisibility.Activated -= OnCloak; RatSpeedBoost.Activated -= OnSpeed; RatRottenSlow.Activated -= OnRotten; Time.timeScale = 1f; }
     }
 
     void OnSceneLoaded(Scene s, LoadSceneMode m) => BeginScene();
@@ -369,7 +375,7 @@ public class GameUI : MonoBehaviour
         AddBriefLine(p, "> PRIMARY OBJECTIVE:", 28, Dim, 70f, FontStyle.Normal);
         AddBriefLine(p, "FIND THE VENT TO ESCAPE", 64, Cyan, 0f, FontStyle.Bold);
         Glow(briefLines[briefLines.Count - 1], Cyan);
-        AddBriefLine(p, "> AVOID THE SCIENTIST.  EAT CHEESE [Q] TO TURN INVISIBLE.", 24, Dim, -72f, FontStyle.Normal);
+        AddBriefLine(p, "> AVOID THE SCIENTISTS.  EAT CHEESE [Q] FOR POWERUPS.", 24, Dim, -72f, FontStyle.Normal);
         AddBriefLine(p, "> GRAB BOXES [E] AND STACK THEM TO CLIMB HIGHER.", 24, Dim, -112f, FontStyle.Normal);
 
         briefPrompt = Label(p, "Prompt", "[ PRESS ANY KEY TO START ]", 26, Dim, new Vector2(0f, -200f));
@@ -535,9 +541,10 @@ public class GameUI : MonoBehaviour
         popupGroup = popup.gameObject.AddComponent<CanvasGroup>();
         popupGroup.alpha = 0f;
         popupGroup.blocksRaycasts = false;
-        Label(popup, "Header", "[ POWER-UP ACQUIRED ]", 22, Cheese, new Vector2(0f, 52f));
+        popupHeader = Label(popup, "Header", "[ POWER-UP ACQUIRED ]", 22, Cheese, new Vector2(0f, 52f));
         var title = Label(popup, "Title", "CHEESE CLOAK ENGAGED", 46, Cyan, new Vector2(0f, 2f), TextAnchor.MiddleCenter, default, FontStyle.Bold);
         Glow(title, Cyan);
+        popupTitle = title;
         popupSub = Label(popup, "Sub", "Scientists can't see you for 30 seconds", 22, Dim, new Vector2(0f, -50f));
 
         // "cloak offline" warning when it runs out
@@ -553,15 +560,79 @@ public class GameUI : MonoBehaviour
         // "[Q] eat cheese" prompt 
         var prompt = NewRect("CheesePrompt", h);
         prompt.anchoredPosition = new Vector2(0f, -150f);
-        prompt.sizeDelta = new Vector2(330f, 54f);
+        prompt.sizeDelta = new Vector2(420f, 54f);
         Img(prompt, "Bg", new Color(0f, 0.02f, 0.05f, 0.6f)).rectTransform.Fill();
         Line(prompt, Cheese, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 2f));
         cheesePrompt = Label(prompt, "Text", "[Q]  EAT CHEESE", 26, Cheese, Vector2.zero);
         prompt.gameObject.SetActive(false);
+
+        // speed boost timer (orange cheese), under the cloak timer
+        speedBox = NewRect("SpeedTimer", h);
+        speedBox.anchorMin = speedBox.anchorMax = speedBox.pivot = new Vector2(0f, 1f);
+        speedBox.anchoredPosition = new Vector2(30f, -224f);
+        speedBox.sizeDelta = new Vector2(430f, 84f);
+        Img(speedBox, "Bg", new Color(0.05f, 0.02f, 0f, 0.55f)).rectTransform.Fill();
+        Img(speedBox, "Edge", Orange).rectTransform.Set(new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(4f, 0f), new Vector2(0f, 0.5f));
+        Label(speedBox, "Label", "TURBO // SPEED BOOST", 22, Orange, new Vector2(20f, -24f), TextAnchor.MiddleLeft, new Vector2(0f, 1f));
+        speedTime = Label(speedBox, "Time", "2.0s", 24, Orange, new Vector2(-18f, -24f), TextAnchor.MiddleRight, new Vector2(1f, 1f), FontStyle.Bold);
+        var sBarBg = Img(speedBox, "BarBg", new Color(Orange.r, Orange.g, Orange.b, 0.15f)).rectTransform;
+        sBarBg.anchorMin = new Vector2(0f, 0f); sBarBg.anchorMax = new Vector2(1f, 0f); sBarBg.pivot = new Vector2(0.5f, 0f);
+        sBarBg.offsetMin = new Vector2(20f, 16f); sBarBg.offsetMax = new Vector2(-18f, 28f);
+        speedFill = Img(sBarBg, "Fill", Orange).rectTransform;
+        speedFill.anchorMin = Vector2.zero; speedFill.anchorMax = Vector2.one;
+        speedFill.offsetMin = speedFill.offsetMax = Vector2.zero;
+        speedBox.gameObject.SetActive(false);
+
+        // slowed timer (rotten cheese), under the speed timer
+        slowBox = NewRect("SlowTimer", h);
+        slowBox.anchorMin = slowBox.anchorMax = slowBox.pivot = new Vector2(0f, 1f);
+        slowBox.anchoredPosition = new Vector2(30f, -318f);
+        slowBox.sizeDelta = new Vector2(430f, 84f);
+        Img(slowBox, "Bg", new Color(0.01f, 0.05f, 0f, 0.55f)).rectTransform.Fill();
+        Img(slowBox, "Edge", Rotten).rectTransform.Set(new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(4f, 0f), new Vector2(0f, 0.5f));
+        Label(slowBox, "Label", "ROTTEN // SLOWED DOWN", 22, Rotten, new Vector2(20f, -24f), TextAnchor.MiddleLeft, new Vector2(0f, 1f));
+        slowTime = Label(slowBox, "Time", "6.0s", 24, Rotten, new Vector2(-18f, -24f), TextAnchor.MiddleRight, new Vector2(1f, 1f), FontStyle.Bold);
+        var rBarBg = Img(slowBox, "BarBg", new Color(Rotten.r, Rotten.g, Rotten.b, 0.15f)).rectTransform;
+        rBarBg.anchorMin = new Vector2(0f, 0f); rBarBg.anchorMax = new Vector2(1f, 0f); rBarBg.pivot = new Vector2(0.5f, 0f);
+        rBarBg.offsetMin = new Vector2(20f, 16f); rBarBg.offsetMax = new Vector2(-18f, 28f);
+        slowFill = Img(rBarBg, "Fill", Rotten).rectTransform;
+        slowFill.anchorMin = Vector2.zero; slowFill.anchorMax = Vector2.one;
+        slowFill.offsetMin = slowFill.offsetMax = Vector2.zero;
+        slowBox.gameObject.SetActive(false);
+    }
+
+    void SetPopupHeader(string text, Color c) { popupHeader.text = text; popupHeader.color = c; }
+
+    void OnRotten(float seconds)
+    {
+        SetPopupHeader("[ WARNING: SPOILED CHEESE ]", Rotten);
+        SetPopupTitle("ROTTEN CHEESE!", Rotten);
+        popupSub.text = $"Yuck! You've been slowed down for {seconds:0.#} seconds";
+        popupTimer = 0f;
+    }
+
+    void SetPopupTitle(string text, Color c)
+    {
+        popupTitle.text = text;
+        popupTitle.color = c;
+        var o = popupTitle.GetComponent<Outline>();
+        if (o != null) o.effectColor = new Color(c.r, c.g, c.b, 0.35f);
+        foreach (var sh in popupTitle.GetComponents<Shadow>())
+            if (!(sh is Outline)) sh.effectColor = new Color(c.r, c.g, c.b, 0.2f);
+    }
+
+    void OnSpeed(float seconds)
+    {
+        SetPopupHeader("[ POWER-UP ACQUIRED ]", Cheese);
+        SetPopupTitle("SPEED BOOST ENGAGED", Orange);
+        popupSub.text = $"Turbo paws for {seconds:0.#} seconds - run!";
+        popupTimer = 0f;
     }
 
     void OnCloak(float seconds)
     {
+        SetPopupHeader("[ POWER-UP ACQUIRED ]", Cheese);
+        SetPopupTitle("CHEESE CLOAK ENGAGED", Cyan);
         popupSub.text = $"Scientists can't see you for {Mathf.RoundToInt(seconds)} seconds";
         popupTimer = 0f;
         offlineTimer = -1f;
@@ -586,7 +657,27 @@ public class GameUI : MonoBehaviour
             cloakTime.text = rem.ToString("0.0") + "s";
             cloakVignette.color = new Color(c.r, c.g, c.b, 0.35f + 0.1f * Mathf.Sin(Time.time * 3f));
         }
+        else if (RatSpeedBoost.Active)
+            cloakVignette.color = new Color(Orange.r, Orange.g, Orange.b, 0.3f + 0.12f * Mathf.Sin(Time.time * 10f));
+        else if (RatRottenSlow.Active)
+            cloakVignette.color = new Color(Rotten.r, Rotten.g, Rotten.b, 0.3f + 0.08f * Mathf.Sin(Time.time * 2f));
         else cloakVignette.color = Color.clear;
+
+        bool slowed = RatRottenSlow.Active;
+        slowBox.gameObject.SetActive(slowed);
+        if (slowed)
+        {
+            slowFill.anchorMax = new Vector2(Mathf.Clamp01(RatRottenSlow.Remaining / Mathf.Max(0.01f, RatRottenSlow.Duration)), 1f);
+            slowTime.text = RatRottenSlow.Remaining.ToString("0.0") + "s";
+        }
+
+        bool fast = RatSpeedBoost.Active;
+        speedBox.gameObject.SetActive(fast);
+        if (fast)
+        {
+            speedFill.anchorMax = new Vector2(Mathf.Clamp01(RatSpeedBoost.Remaining / Mathf.Max(0.01f, RatSpeedBoost.Duration)), 1f);
+            speedTime.text = RatSpeedBoost.Remaining.ToString("0.0") + "s";
+        }
 
         if (wasCloaked && !cloaked) offlineTimer = 0f;
         wasCloaked = cloaked;
@@ -609,6 +700,12 @@ public class GameUI : MonoBehaviour
         }
 
         cheesePrompt.transform.parent.gameObject.SetActive(RatInvisibility.CheeseInRange);
+        if (RatInvisibility.CheeseInRange)
+        {
+            bool speedCheese = RatInvisibility.CheeseInRangeKind == LevelPickup.Kind.Speed;
+            cheesePrompt.text = speedCheese ? "[Q]  EAT SPEED CHEESE" : "[Q]  EAT CHEESE";
+            cheesePrompt.color = speedCheese ? Orange : Cheese;
+        }
     }
 
     //  building blocks
