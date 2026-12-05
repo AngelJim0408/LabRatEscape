@@ -663,6 +663,7 @@ public class LabLevelGenerator : MonoBehaviour
     {
         if (e == null || e.prefab == null) return;
         var go = Instantiate(e.prefab, Vector3.zero, Quaternion.Euler(0f, R(0f, 360f), 0f), root);
+        go.tag = "Clutter";
         Bounds b = GetBounds(go);
         const float edge = 0.08f;
         float rx = s.b.extents.x - b.extents.x - edge, rz = s.b.extents.z - b.extents.z - edge;
@@ -860,6 +861,12 @@ public class LabLevelGenerator : MonoBehaviour
         Vector3 s = go.transform.InverseTransformVector(b.size);
         bc.size = new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
         bc.isTrigger = trigger;
+        if(go.tag == "Clutter")         
+        {
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 5f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+        }
     }
 
     float R(float a, float b)
@@ -945,7 +952,7 @@ public class LabLevelGenerator : MonoBehaviour
     {
         if (!addColliders) return;
         var rb = go.AddComponent<Rigidbody>();
-        rb.mass = 1f;
+        rb.mass = 5f;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         // Bigger trigger so the rat only has to be close to pick it up.
