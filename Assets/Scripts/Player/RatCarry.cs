@@ -28,6 +28,7 @@ public class RatCarry : MonoBehaviour
     }
 
     public void RemoveObjectFromRange(CarryableObject objInRange) {
+        objInRange.gameObject.layer = 0; // Default
         objectsInRange.Remove(objInRange);
     }
 
@@ -69,6 +70,7 @@ public class RatCarry : MonoBehaviour
             // Find closest object to pickup
             float minSqrDistance = 10000000;
             foreach (CarryableObject obj in objectsInRange) {
+                obj.gameObject.layer = 0; // Default
                 Vector3 offsetVector = obj.transform.position - transform.position;
                 float sqrDistance = offsetVector.sqrMagnitude;
 
@@ -77,6 +79,8 @@ public class RatCarry : MonoBehaviour
                     minSqrDistance = sqrDistance;
                 }
             }
+
+            closestObjInRange.gameObject.layer = 13; // Outline
 
             // Pickup Object
             if (interact) {
