@@ -78,7 +78,7 @@ public class LabLevelGenerator : MonoBehaviour
     public float countsPerArea = 96f;
 
     [Header("Counts")]
-    public Vector2Int furnitureCount = new Vector2Int(6, 9);
+    public Vector2Int furnitureCount = new Vector2Int(1, 3);
     public Vector2Int floorPropCount = new Vector2Int(4, 8);
     public Vector2Int wallPieceCount = new Vector2Int(2, 4);
     public Vector2Int hazardCount = new Vector2Int(1, 1);
@@ -97,7 +97,6 @@ public class LabLevelGenerator : MonoBehaviour
     public float stepGap = 0.03f;
 
     [Header("Scientist AI")]
-    public Vector2Int patrolPoints = new Vector2Int(3, 5);
     public float scientistRadius = 0.25f;       // body clearance used for path planning + CharacterController
     public float walkSpeed = 0.9f;
     public float chaseSpeed = 1.5f;
@@ -727,20 +726,19 @@ public class LabLevelGenerator : MonoBehaviour
             // Patrol a room other than the start room, so the rat isn't grabbed straight away.
             var candidates = new List<int>();
             for (int r = 0; r < rooms.Count; r++) if (r != startRoom || rooms.Count == 1) candidates.Add(r);
-            List<Vector3> pts = null;
-            bool loop = false;
+            List<Vector3> spawnPoints = null;
             foreach (int r in Shuffled(candidates))
             {
                 UseRoom(r);
-                pts = FindPatrolPath(rng.Next(patrolPoints.x, patrolPoints.y + 1), out loop);
-                if (pts != null) break;
+                spawnPoints = FindPatrolPath(1, out _);
+                if (spawnPoints != null) break;
             }
-            if (pts == null) { Debug.LogWarning("LabLevelGenerator: no clear patrol path found for a scientist (room too crowded?)"); continue; }
+            if (spawnPoints == null) { Debug.LogWarning("LabLevelGenerator: no clear spawn position found for a scientist (room too crowded?)"); continue; }
 
             var go = Instantiate(e.prefab, Vector3.zero, Quaternion.identity, root);
             IgnoreFromNavMeshBuild(go);
             Bounds b = GetBounds(go);
-            Shift(go, ref b, new Vector3(pts[0].x - b.center.x, 0.02f - b.min.y, pts[0].z - b.center.z));
+            Shift(go, ref b, new Vector3(spawnPoints[0].x - b.center.x, 0.02f - b.min.y, spawnPoints[0].z - b.center.z));
 
             // Body capsule: model bounds include outstretched arms, so use a fixed radius.
             var cc = go.AddComponent<CharacterController>();
@@ -758,17 +756,10 @@ public class LabLevelGenerator : MonoBehaviour
             ai.viewAngle = Mathf.Min(viewAngle, 70f);
             ai.grabDistance = Mathf.Min(grabDistance, 0.6f);
             ai.eyeHeight = b.size.y * 0.88f;
-            ai.SetPath(pts.ToArray(), loop);
-            // face the first leg of the path
-            if (pts.Count > 1)
-            {
-                Vector3 d = pts[1] - pts[0]; d.y = 0f;
-                go.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
-            }
         }
     }
 
-    // Random waypoints on open floor where every leg (and the loop-closing leg, if possible) avoids all furniture.
+    // Find a valid initial position for the scientist in the selected room.
     List<Vector3> FindPatrolPath(int count, out bool loop)
     {
         loop = false;
@@ -788,8 +779,9 @@ public class LabLevelGenerator : MonoBehaviour
                 }
                 pts.Add(new Vector3(x, 0f, z));
             }
-            if (pts.Count < 2) continue;
-            loop = SegmentFree(pts[pts.Count - 1].x, pts[pts.Count - 1].z, pts[0].x, pts[0].z, r);
+            if (pts.Count < count) continue;
+            if (pts.Count > 1)
+                loop = SegmentFree(pts[pts.Count - 1].x, pts[pts.Count - 1].z, pts[0].x, pts[0].z, r);
             return pts;
         }
         return null;

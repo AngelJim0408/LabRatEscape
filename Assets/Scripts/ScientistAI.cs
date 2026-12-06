@@ -5,7 +5,7 @@ using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Scientist bot: walks a waypoint path; if the player (rat) is inside its view cone with a clear
+/// Scientist bot: patrols random NavMesh points; if the player (rat) is inside its view cone with a clear
 /// line of sight it chases, and when close enough it grabs the player.
 /// Needs colliders on furniture (LabLevelGenerator adds them) and a collider on the player.
 /// The player is found by the "Player" tag unless you assign it.
@@ -14,15 +14,13 @@ using UnityEngine.SceneManagement;
 public class ScientistAI : MonoBehaviour
 {
     public Transform player;
-    public Vector3[] path = new Vector3[0];
-    public bool loop = true;
 
     [Header("Movement")]
     public float walkSpeed = 0.9f;
     public float chaseSpeed = 1.5f;
     public float turnSpeed = 120f;               // degrees / second
-    public float waypointTolerance = 0.3f;
-    public float pauseAtWaypoint = 0.6f;
+    public float patrolPointTolerance = 0.5f;
+    public float pauseAtPatrolPoint = 0.6f;
 
     [Header("Vision")]
     public float eyeHeight = 1.6f;
@@ -46,18 +44,13 @@ public class ScientistAI : MonoBehaviour
     CharacterController cc;
     NavMeshAgent agent;
     Collider playerCol;
-    int index, dir = 1;
     float pause, lostTimer, destinationTimer;
     Vector3 lastSeen;
+    Vector3 patrolTarget;
     Vector3 requestedDestination;
     bool hasRequestedDestination;
-
-    public void SetPath(Vector3[] points, bool loopPath)
-    {
-        path = points;
-        loop = loopPath;
-        index = path.Length > 1 ? 1 : 0;
-    }
+    bool hasPatrolTarget;
+    NavMeshPath candidatePath;
 
     void Awake()
     {
@@ -90,6 +83,7 @@ public class ScientistAI : MonoBehaviour
         if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 1f, NavMesh.AllAreas))
             agent.Warp(hit.position);
         agent.nextPosition = transform.position;
+        candidatePath = new NavMeshPath();
     }
 
     void Update()
@@ -112,7 +106,11 @@ public class ScientistAI : MonoBehaviour
             if (!sees)
             {
                 lostTimer += Time.deltaTime;
-                if (lostTimer >= loseSightTime) { state = State.Patrol; index = NearestWaypoint(); }
+                if (lostTimer >= loseSightTime)
+                {
+                    state = State.Patrol;
+                    hasPatrolTarget = false;
+                }
             }
             Vector3 flat = lastSeen - transform.position; flat.y = 0f;
             if (flat.magnitude > 0.2f) FollowRoute(lastSeen, chaseSpeed);   // else stand and look around
@@ -123,23 +121,63 @@ public class ScientistAI : MonoBehaviour
     // ------------------------------------------------------------ behaviour
     void Patrol()
     {
-        if (path == null || path.Length == 0) return;
         if (pause > 0f) { pause -= Time.deltaTime; return; }
 
-        Vector3 target = path[index];
-        Vector3 flat = target - transform.position; flat.y = 0f;
-        if (flat.magnitude <= waypointTolerance)
+        if (!hasPatrolTarget || HorizontalDistance(transform.position, patrolTarget) <= patrolPointTolerance)
         {
-            pause = pauseAtWaypoint;
-            if (loop) index = (index + 1) % path.Length;
-            else
-            {
-                if (index + dir < 0 || index + dir >= path.Length) dir = -dir;
-                index = Mathf.Clamp(index + dir, 0, path.Length - 1);
-            }
+            hasPatrolTarget = TryPickRandomPatrolPoint(out patrolTarget);
+            if (!hasPatrolTarget) return;
+            pause = pauseAtPatrolPoint;
             return;
         }
-        FollowRoute(target, walkSpeed);
+        FollowRoute(patrolTarget, walkSpeed);
+    }
+
+    bool TryPickRandomPatrolPoint(out Vector3 point)
+    {
+        point = transform.position;
+        if (!agent.enabled || !agent.isOnNavMesh) return false;
+
+        NavMeshTriangulation mesh = NavMesh.CalculateTriangulation();
+        if (mesh.indices == null || mesh.indices.Length < 3) return false;
+
+        float totalArea = 0f;
+        for (int i = 0; i < mesh.indices.Length; i += 3)
+            totalArea += TriangleArea(mesh.vertices[mesh.indices[i]], mesh.vertices[mesh.indices[i + 1]], mesh.vertices[mesh.indices[i + 2]]);
+        if (totalArea <= 0f) return false;
+
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            float pick = UnityEngine.Random.value * totalArea;
+            int triangle = mesh.indices.Length - 3;
+            for (int i = 0; i < mesh.indices.Length; i += 3)
+            {
+                pick -= TriangleArea(mesh.vertices[mesh.indices[i]], mesh.vertices[mesh.indices[i + 1]], mesh.vertices[mesh.indices[i + 2]]);
+                if (pick <= 0f) { triangle = i; break; }
+            }
+
+            Vector3 a = mesh.vertices[mesh.indices[triangle]];
+            Vector3 b = mesh.vertices[mesh.indices[triangle + 1]];
+            Vector3 c = mesh.vertices[mesh.indices[triangle + 2]];
+            float root = Mathf.Sqrt(UnityEngine.Random.value);
+            float along = UnityEngine.Random.value;
+            Vector3 candidate = (1f - root) * a + root * (1f - along) * b + root * along * c;
+
+            if (HorizontalDistance(transform.position, candidate) <= patrolPointTolerance * 2f) continue;
+            if (!agent.CalculatePath(candidate, candidatePath) || candidatePath.status != NavMeshPathStatus.PathComplete) continue;
+            point = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    static float TriangleArea(Vector3 a, Vector3 b, Vector3 c) => Vector3.Cross(b - a, c - a).magnitude * 0.5f;
+
+    static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        a.y = 0f;
+        b.y = 0f;
+        return Vector3.Distance(a, b);
     }
 
     void FollowRoute(Vector3 target, float speed)
@@ -169,17 +207,6 @@ public class ScientistAI : MonoBehaviour
             agent.nextPosition = transform.position;
         }
         else cc.SimpleMove(Vector3.zero);
-    }
-
-    int NearestWaypoint()
-    {
-        int best = 0; float bd = float.MaxValue;
-        for (int i = 0; i < path.Length; i++)
-        {
-            float dd = (path[i] - transform.position).sqrMagnitude;
-            if (dd < bd) { bd = dd; best = i; }
-        }
-        return best;
     }
 
     // ------------------------------------------------------------ perception
@@ -261,13 +288,7 @@ public class ScientistAI : MonoBehaviour
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.cyan;
-        if (path != null)
-            for (int i = 0; i < path.Length; i++)
-            {
-                Gizmos.DrawSphere(path[i] + Vector3.up * 0.05f, 0.08f);
-                if (i + 1 < path.Length) Gizmos.DrawLine(path[i], path[i + 1]);
-                else if (loop && path.Length > 1) Gizmos.DrawLine(path[i], path[0]);
-            }
+        if (hasPatrolTarget) Gizmos.DrawSphere(patrolTarget + Vector3.up * 0.05f, 0.12f);
         Vector3 eye = transform.position + Vector3.up * eyeHeight;
         Gizmos.color = state == State.Chase ? Color.red : Color.yellow;
         float half = viewAngle * 0.5f;
