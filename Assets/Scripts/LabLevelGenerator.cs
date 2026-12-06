@@ -971,7 +971,7 @@ public class LabLevelGenerator : MonoBehaviour
         AddMovingNavMeshObstacle(go, b);
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = 5f;
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ | RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         // Bigger trigger so the rat only has to be close to pick it up.
         var tr = go.AddComponent<BoxCollider>();
