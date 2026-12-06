@@ -16,6 +16,8 @@ public class RatCarry : MonoBehaviour
 
     private CarryableObject conflObject;
     private LabLevelGenerator roomGenerator;
+    private GameObject dropPreview;
+    private Material dropPreviewMaterial;
 
     [SerializeField]
     private List<CarryableObject> objectsInRange;
@@ -36,6 +38,7 @@ public class RatCarry : MonoBehaviour
     private void Awake() {
        _interactAction = InputSystem.actions.FindAction("Interact");
        roomGenerator = FindFirstObjectByType<LabLevelGenerator>();
+       CreateDropPreview();
     }
 
     private void FixedUpdate() {
@@ -53,6 +56,7 @@ public class RatCarry : MonoBehaviour
             ManageCarry();
         }
         else {
+            if (dropPreview) dropPreview.SetActive(false);
             ManagePickup();
         }
     }
@@ -63,7 +67,71 @@ public class RatCarry : MonoBehaviour
         }
         else {
             carriedObject.transform.position = transform.position + new Vector3(0f, carriedObject.carryHeight, 0f);
+            UpdateDropPreview();
         }
+    }
+
+    private void CreateDropPreview() {
+        dropPreview = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        dropPreview.name = "DropPreview";
+        dropPreview.transform.localScale = Vector3.one * 0.1f;
+        var collider = dropPreview.GetComponent<Collider>();
+        if (collider) collider.enabled = false;
+
+        var renderer = dropPreview.GetComponent<Renderer>();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (shader == null) shader = Shader.Find("Unlit/Transparent");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+        if (shader != null) {
+            dropPreviewMaterial = new Material(shader);
+            Color color = GameUI.CarryDropColor;
+            color.a = 0.8f;
+            if (dropPreviewMaterial.HasProperty("_BaseColor")) dropPreviewMaterial.SetColor("_BaseColor", color);
+            if (dropPreviewMaterial.HasProperty("_Color")) dropPreviewMaterial.SetColor("_Color", color);
+            if (dropPreviewMaterial.HasProperty("_Surface")) dropPreviewMaterial.SetFloat("_Surface", 1f);
+            if (dropPreviewMaterial.HasProperty("_Blend")) dropPreviewMaterial.SetFloat("_Blend", 0f); // Alpha blend
+            if (dropPreviewMaterial.HasProperty("_SrcBlend")) dropPreviewMaterial.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (dropPreviewMaterial.HasProperty("_DstBlend")) dropPreviewMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (dropPreviewMaterial.HasProperty("_SrcBlendAlpha")) dropPreviewMaterial.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (dropPreviewMaterial.HasProperty("_DstBlendAlpha")) dropPreviewMaterial.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (dropPreviewMaterial.HasProperty("_ZWrite")) dropPreviewMaterial.SetFloat("_ZWrite", 0f);
+            dropPreviewMaterial.SetOverrideTag("RenderType", "Transparent");
+            dropPreviewMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            dropPreviewMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            renderer.sharedMaterial = dropPreviewMaterial;
+        }
+        dropPreview.SetActive(false);
+    }
+
+    private void UpdateDropPreview() {
+        if (!dropPreview || !carriedObject) return;
+        dropPreview.transform.position = GetDropPosition();
+        dropPreview.SetActive(true);
+    }
+
+    private Vector3 GetDropPosition() {
+        Vector3 fallback = carriedObject.transform.position;
+        if (Camera.main == null) return fallback;
+
+        Matrix4x4 cameraMatrix = Camera.main.cameraToWorldMatrix;
+        Vector3 check = cameraMatrix.MultiplyPoint3x4(new Vector3(0f, 0f, -0.5f));
+        if (check.y < 0f || (roomGenerator != null && !roomGenerator.IsInsideLab(check))) return fallback;
+
+        if (objectsInRange != null && objectsInRange.Count > 0) {
+            conflObject = objectsInRange[objectsInRange.Count - 1];
+            Collider otherCollider = conflObject != null ? conflObject.GetComponent<Collider>() : null;
+            if (otherCollider != null)
+                return new Vector3(check.x, otherCollider.bounds.max.y + 0.02f, check.z);
+        }
+        return check;
+    }
+
+    private void OnDestroy() {
+        if (dropPreview) Destroy(dropPreview);
+        if (dropPreviewMaterial) Destroy(dropPreviewMaterial);
     }
 
     private void ManagePickup() {
@@ -111,6 +179,7 @@ public class RatCarry : MonoBehaviour
     }
 
     private void Drop() {
+        Vector3 dropPosition = GetDropPosition();
         foreach (Collider collider in carriedObject.GetComponents<Collider>()) {
             collider.enabled = true;
         }
@@ -120,20 +189,10 @@ public class RatCarry : MonoBehaviour
             objRb.detectCollisions = true;
         }
 
-        var pos = Camera.main.cameraToWorldMatrix;
-        Vector3 check = pos.MultiplyPoint3x4(new Vector3(0,0,-0.5F));
-        if(check.y < 0){}                               //catches when object is placed out of bounds
-        else if(roomGenerator != null && !roomGenerator.IsInsideLab(check)){}   //outside the rooms or inside a wall
-        else if (objectsInRange.Count != 0) {           //if object is being put into another
-            conflObject = objectsInRange[objectsInRange.Count - 1];
-            float heightofObject = conflObject.GetComponent<Collider>().bounds.max.y;
-            carriedObject.transform.position = new Vector3(check.x, heightofObject + 0.02F, check.z);
-        }
-        else{   
-            carriedObject.transform.position = check;
-        }
+        carriedObject.transform.position = dropPosition;
         var navObstacle = carriedObject.GetComponent<NavMeshObstacle>();
         if (navObstacle) navObstacle.enabled = true;
         carriedObject = null;
+        if (dropPreview) dropPreview.SetActive(false);
     }
 }

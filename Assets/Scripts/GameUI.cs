@@ -29,6 +29,7 @@ public class GameUI : MonoBehaviour
     static readonly Color Cheese = new Color(1.00f, 0.86f, 0.30f);
     static readonly Color Dim   = new Color(0.60f, 0.72f, 0.80f);
     static readonly Color Deep  = new Color(0.01f, 0.03f, 0.06f, 0.94f);
+    public static Color CarryDropColor => Cyan;
 
     readonly List<Behaviour> frozen = new List<Behaviour>();   
     Font font;
