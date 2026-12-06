@@ -413,6 +413,7 @@ MonoBehaviour:
   - prefab: {fileID: 919132149155446097, guid: dcf08c0b82533ee4196556413d9267fc, type: 3}
     weight: 1
     surfaceTop: 0
+  cheeseInvisibleSeconds: 10
   hazards:
   - prefab: {fileID: 919132149155446097, guid: 15d5be68aded3ea46b15f49e23e5adc8, type: 3}
     weight: 1
@@ -424,6 +425,11 @@ MonoBehaviour:
   tilesX: 4
   tilesZ: 6
   tileSize: 2
+  multiRoom: 1
+  roomCount: {x: 5, y: 7}
+  roomSizeTiles: {x: 3, y: 5}
+  extraDoorwayChance: 0.35
+  countsPerArea: 96
   furnitureCount: {x: 6, y: 9}
   floorPropCount: {x: 4, y: 8}
   wallPieceCount: {x: 2, y: 4}
@@ -443,6 +449,12 @@ MonoBehaviour:
   viewDistance: 6
   viewAngle: 110
   grabDistance: 0.9
+  buildCeiling: 1
+  ceilingTile: {fileID: 0}
+  ceilingHeight: 0
+  addCeilingLights: 1
+  ceilingLightIntensity: 3
+  ceilingLightRange: 6
   addColliders: 1
   generateOnStart: 1
   useRandomSeed: 1
@@ -463,6 +475,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1438222970
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1438222971}
+  m_Layer: 0
+  m_Name: GameObject
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1438222971
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1438222970}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 3.25042, y: -0, z: 3.74547}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -470,3 +513,4 @@ SceneRoots:
   - {fileID: 410087041}
   - {fileID: 832575519}
   - {fileID: 1327952595}
+  - {fileID: 1438222971}
