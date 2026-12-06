@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
+using Unity.AI.Navigation;
 
 
 public class LabLevelGenerator : MonoBehaviour
@@ -96,7 +98,7 @@ public class LabLevelGenerator : MonoBehaviour
 
     [Header("Scientist AI")]
     public Vector2Int patrolPoints = new Vector2Int(3, 5);
-    public float scientistRadius = 0.4f;       // body clearance used for path planning + CharacterController
+    public float scientistRadius = 0.25f;       // body clearance used for path planning + CharacterController
     public float walkSpeed = 0.9f;
     public float chaseSpeed = 1.5f;
     public float viewDistance = 3f;
@@ -189,7 +191,25 @@ public class LabLevelGenerator : MonoBehaviour
             PlaceWallDecor(Scaled(wallDecorCount));
         }
 
+        BuildRuntimeNavMesh();
+
         Debug.Log($"LabLevelGenerator: seed {lastSeedUsed}, {rooms.Count} rooms");
+    }
+
+    void BuildRuntimeNavMesh()
+    {
+        var navMesh = root.gameObject.AddComponent<NavMeshSurface>();
+        navMesh.collectObjects = CollectObjects.Children;
+        navMesh.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+        navMesh.BuildNavMesh();
+    }
+
+    void MarkNotWalkable(GameObject go)
+    {
+        var modifier = go.GetComponent<NavMeshModifier>();
+        if (modifier == null) modifier = go.AddComponent<NavMeshModifier>();
+        modifier.overrideArea = true;
+        modifier.area = NavMesh.GetAreaFromName("Not Walkable");
     }
 
     [ContextMenu("Clear")]
@@ -425,6 +445,7 @@ public class LabLevelGenerator : MonoBehaviour
         {
             var go = Instantiate(tile, Vector3.zero, Quaternion.Euler(180f, 0f, 0f), root);
             go.name = "CeilingTile";
+            IgnoreFromNavMeshBuild(go);
             Bounds b = GetBounds(go);
             float x = (p.x + 0.5f) * tileSize, z = (p.y + 0.5f) * tileSize;
             Shift(go, ref b, new Vector3(x - b.center.x, h - b.min.y, z - b.center.z));
@@ -464,6 +485,7 @@ public class LabLevelGenerator : MonoBehaviour
                 var cage = SpawnAtWall(ratCage, p, side, out Bounds cb);
                 if (!IsFree(BRect(cb))) { Kill(cage); continue; }
                 AddBox(cage, cb, false);
+                MarkNotWalkable(cage);
                 Register(cb);
                 footprints.Add(FrontRect(cb, side, 0.5f, 1.2f));   // keep exit clear
                 cageSide = side;
@@ -548,6 +570,7 @@ public class LabLevelGenerator : MonoBehaviour
                                   : PlaceAtWall(e.prefab, clearance, 40, out b);
             if (go == null) continue;
             AddBox(go, b, false);
+            MarkNotWalkable(go);
             if (IsPushable(e.prefab)) { MakePushable(go); continue; }   // moves around, so no stairs/clutter on it
             if (carry) MakeCarryable(go, b);
             float top = e.surfaceTop > 0f ? e.surfaceTop : b.max.y;
@@ -715,6 +738,7 @@ public class LabLevelGenerator : MonoBehaviour
             if (pts == null) { Debug.LogWarning("LabLevelGenerator: no clear patrol path found for a scientist (room too crowded?)"); continue; }
 
             var go = Instantiate(e.prefab, Vector3.zero, Quaternion.identity, root);
+            IgnoreFromNavMeshBuild(go);
             Bounds b = GetBounds(go);
             Shift(go, ref b, new Vector3(pts[0].x - b.center.x, 0.02f - b.min.y, pts[0].z - b.center.z));
 
@@ -923,6 +947,7 @@ public class LabLevelGenerator : MonoBehaviour
     
     void FitRat(GameObject rat)
     {
+        IgnoreFromNavMeshBuild(rat);
         if (rat.GetComponent<RatInvisibility>() == null) rat.AddComponent<RatInvisibility>();   // Q to eat cheese
         if (ratVisual != null)
         {
@@ -951,6 +976,7 @@ public class LabLevelGenerator : MonoBehaviour
     void MakeCarryable(GameObject go, Bounds b)
     {
         if (!addColliders) return;
+        AddMovingNavMeshObstacle(go, b);
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = 5f;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
@@ -962,6 +988,27 @@ public class LabLevelGenerator : MonoBehaviour
         Vector3 sz = go.transform.InverseTransformVector(b.size + new Vector3(0.7f, 0.2f, 0.7f));
         tr.size = new Vector3(Mathf.Abs(sz.x), Mathf.Abs(sz.y), Mathf.Abs(sz.z));
         go.AddComponent<CarryableObject>().carryHeight = carryHeight;
+    }
+
+    void AddMovingNavMeshObstacle(GameObject go, Bounds b)
+    {
+        // Keep movable geometry out of the baked mesh; the obstacle carves its current position.
+        IgnoreFromNavMeshBuild(go);
+
+        var obstacle = go.AddComponent<UnityEngine.AI.NavMeshObstacle>();
+        obstacle.shape = UnityEngine.AI.NavMeshObstacleShape.Box;
+        obstacle.center = go.transform.InverseTransformPoint(b.center);
+        Vector3 size = go.transform.InverseTransformVector(b.size);
+        obstacle.size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+        obstacle.carving = true;
+        obstacle.carveOnlyStationary = true;
+    }
+
+    void IgnoreFromNavMeshBuild(GameObject go)
+    {
+        var modifier = go.GetComponent<NavMeshModifier>();
+        if (modifier == null) modifier = go.AddComponent<NavMeshModifier>();
+        modifier.ignoreFromBuild = true;
     }
 
     //  goal vents
@@ -1038,6 +1085,9 @@ public class LabLevelGenerator : MonoBehaviour
     void MakePushable(GameObject go)
     {
         if (!addColliders) return;
+        Bounds b = GetBounds(go);
+        AddBox(go, b, false);
+        AddMovingNavMeshObstacle(go, b);
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = 2f;
         rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;

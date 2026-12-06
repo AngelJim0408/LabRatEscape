@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 
 public class RatCarry : MonoBehaviour
@@ -96,6 +97,8 @@ public class RatCarry : MonoBehaviour
     private void Pickup(CarryableObject obj) {
         carriedObject = obj;
         objectsInRange.Remove(obj);
+        var navObstacle = obj.GetComponent<NavMeshObstacle>();
+        if (navObstacle) navObstacle.enabled = false;
         foreach (Collider collider in obj.GetComponents<Collider>()) {
             collider.enabled = false;
         }
@@ -129,6 +132,8 @@ public class RatCarry : MonoBehaviour
         else{   
             carriedObject.transform.position = check;
         }
+        var navObstacle = carriedObject.GetComponent<NavMeshObstacle>();
+        if (navObstacle) navObstacle.enabled = true;
         carriedObject = null;
     }
 }

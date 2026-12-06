@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 
@@ -25,13 +26,13 @@ public class ScientistAI : MonoBehaviour
 
     [Header("Vision")]
     public float eyeHeight = 1.6f;
-    public float viewDistance = 3f;
-    public float viewAngle = 70f;               // full cone angle
+    public float viewDistance = 5f;
+    public float viewAngle = 90f;               // full cone angle
     public float senseRadius = 0.25f;             // notices the player this close even from behind
-    public float loseSightTime = 1f;             // keeps searching last known spot this long
+    public float loseSightTime = 2f;             // keeps searching last known spot this long
 
     [Header("Grab")]
-    public float grabDistance = 0.6f;            // horizontal reach
+    public float grabDistance = 1.6f;            // horizontal reach
     public float grabMaxHeight = 1.4f;           // player standing higher than this (e.g. on a cabinet) is out of reach
     public bool freezePlayerOnGrab = true;       // disables the player's scripts + controller
     public bool reloadSceneOnGrab = true;        // ignored when the player has a Rat component (Rat.Kill() handles it)
@@ -43,10 +44,13 @@ public class ScientistAI : MonoBehaviour
     State state = State.Patrol;
     public bool IsChasing => state == State.Chase;   // used by SoundManager (alert + chase music)
     CharacterController cc;
+    NavMeshAgent agent;
     Collider playerCol;
     int index, dir = 1;
-    float pause, lostTimer;
+    float pause, lostTimer, destinationTimer;
     Vector3 lastSeen;
+    Vector3 requestedDestination;
+    bool hasRequestedDestination;
 
     public void SetPath(Vector3[] points, bool loopPath)
     {
@@ -55,7 +59,16 @@ public class ScientistAI : MonoBehaviour
         index = path.Length > 1 ? 1 : 0;
     }
 
-    void Awake() { cc = GetComponent<CharacterController>(); }
+    void Awake()
+    {
+        cc = GetComponent<CharacterController>();
+        agent = GetComponent<NavMeshAgent>();
+        if (agent == null) agent = gameObject.AddComponent<NavMeshAgent>();
+        // The CharacterController remains the movement motor; the agent supplies a route.
+        agent.updatePosition = false;
+        agent.updateRotation = false;
+        agent.enabled = false;
+    }
 
     void Start()
     {
@@ -65,6 +78,18 @@ public class ScientistAI : MonoBehaviour
             if (p != null) player = p.transform;
         }
         if (player != null) playerCol = player.GetComponentInChildren<Collider>();
+
+        agent.radius = cc.radius;
+        agent.height = cc.height;
+        agent.speed = walkSpeed;
+        agent.angularSpeed = turnSpeed;
+        agent.acceleration = Mathf.Max(chaseSpeed, walkSpeed) * 4f;
+        agent.updatePosition = false;
+        agent.updateRotation = false;
+        agent.enabled = true;
+        if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 1f, NavMesh.AllAreas))
+            agent.Warp(hit.position);
+        agent.nextPosition = transform.position;
     }
 
     void Update()
@@ -90,7 +115,7 @@ public class ScientistAI : MonoBehaviour
                 if (lostTimer >= loseSightTime) { state = State.Patrol; index = NearestWaypoint(); }
             }
             Vector3 flat = lastSeen - transform.position; flat.y = 0f;
-            if (flat.magnitude > 0.2f) MoveToward(lastSeen, chaseSpeed);   // else stand and look around
+            if (flat.magnitude > 0.2f) FollowRoute(lastSeen, chaseSpeed);   // else stand and look around
         }
         else Patrol();
     }
@@ -114,17 +139,35 @@ public class ScientistAI : MonoBehaviour
             }
             return;
         }
-        MoveToward(target, walkSpeed);
+        FollowRoute(target, walkSpeed);
     }
 
-    void MoveToward(Vector3 target, float speed)
+    void FollowRoute(Vector3 target, float speed)
     {
-        Vector3 d = target - transform.position; d.y = 0f;
+        if (!agent.enabled || !agent.isOnNavMesh) return;
+
+        agent.nextPosition = transform.position;
+        agent.speed = speed;
+        destinationTimer -= Time.deltaTime;
+        if (!hasRequestedDestination || (target - requestedDestination).sqrMagnitude > 0.09f || destinationTimer <= 0f)
+        {
+            agent.SetDestination(target);
+            requestedDestination = target;
+            hasRequestedDestination = true;
+            destinationTimer = 0.2f;
+        }
+
+        Vector3 d = agent.steeringTarget - transform.position;
+        d.y = 0f;
         if (d.sqrMagnitude < 1e-6f) return;
         Quaternion want = Quaternion.LookRotation(d.normalized, Vector3.up);
         transform.rotation = Quaternion.RotateTowards(transform.rotation, want, turnSpeed * Time.deltaTime);
         // Only walk once roughly facing the target so it doesn't moonwalk sideways.
-        if (Quaternion.Angle(transform.rotation, want) < 60f) cc.SimpleMove(transform.forward * speed);
+        if (Quaternion.Angle(transform.rotation, want) < 60f)
+        {
+            cc.SimpleMove(transform.forward * speed);
+            agent.nextPosition = transform.position;
+        }
         else cc.SimpleMove(Vector3.zero);
     }
 
@@ -159,6 +202,10 @@ public class ScientistAI : MonoBehaviour
         }
 
         var hits = Physics.RaycastAll(eye, to.normalized, dist, ~0, QueryTriggerInteraction.Ignore);
+        // Debug Draw
+        Color rayColor = hits.Length > 0 ? Color.green : Color.red;
+        Debug.DrawRay(eye, to.normalized * dist, rayColor);
+
         Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
         foreach (var h in hits)
         {
@@ -178,6 +225,7 @@ public class ScientistAI : MonoBehaviour
     void Grab()
     {
         state = State.Grabbed;
+        if (agent != null && agent.enabled) agent.ResetPath();
         cc.SimpleMove(Vector3.zero);
 
         if (freezePlayerOnGrab)
