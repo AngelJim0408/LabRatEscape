@@ -13,6 +13,7 @@ public class RatInvisibility : MonoBehaviour
     public static float Remaining { get; private set; }      // seconds of invisibility left
     public static float Duration { get; private set; }       // length of the current invisibility (for the timer bar)
     public static bool CheeseInRange { get; private set; }   // rat is close enough to eat a cheese
+    public static LevelPickup.Kind CheeseInRangeKind { get; private set; }   // which cheese that is (yellow / orange)
     public static event System.Action<float> Activated;      // fired when cheese is eaten (seconds) - GameUI shows the popup
 
     public float eatDistance = 0.6f;     // how close the rat must be to the cheese (metres)
@@ -43,9 +44,22 @@ public class RatInvisibility : MonoBehaviour
 
         nearest = FindNearestCheese();
         CheeseInRange = nearest != null;
+        if (nearest != null) CheeseInRangeKind = nearest.DisplayKind;   // rotten cheese looks like a normal one
         if (nearest != null && QPressed())
         {
-            Activate(nearest.invisibleSeconds);
+            if (nearest.kind == LevelPickup.Kind.Rotten)
+            {
+                var slow = GetComponent<RatRottenSlow>();
+                if (slow == null) slow = gameObject.AddComponent<RatRottenSlow>();
+                slow.Activate(nearest.slowSeconds, nearest.slowMultiplier);
+            }
+            else if (nearest.kind == LevelPickup.Kind.Speed)
+            {
+                var boost = GetComponent<RatSpeedBoost>();
+                if (boost == null) boost = gameObject.AddComponent<RatSpeedBoost>();
+                boost.Activate(nearest.speedSeconds, nearest.speedMultiplier);
+            }
+            else Activate(nearest.invisibleSeconds);
             Destroy(nearest.gameObject);          // consumed
             nearest = null;
         }
@@ -82,7 +96,12 @@ public class RatInvisibility : MonoBehaviour
     {
         bool fancyUI = GameUI.Instance != null;   // GameUI draws the prompt + timer; these labels are the fallback
         if (nearest != null && !fancyUI)
-            GUI.Label(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.6f, 220, 24), "Press Q to eat cheese");
+            GUI.Label(new Rect(Screen.width * 0.5f - 90, Screen.height * 0.6f, 220, 24),
+                      nearest.DisplayKind == LevelPickup.Kind.Speed ? "Press Q to eat speed cheese" : "Press Q to eat cheese");
+        if (RatSpeedBoost.Active && !fancyUI)
+            GUI.Label(new Rect(12, 34, 400, 24), $"SPEED BOOST  {RatSpeedBoost.Remaining:0.0}s");
+        if (RatRottenSlow.Active && !fancyUI)
+            GUI.Label(new Rect(12, 58, 400, 24), $"ROTTEN CHEESE - SLOWED  {RatRottenSlow.Remaining:0.0}s");
         if (!Active) return;
         if (tint == null)
         {
