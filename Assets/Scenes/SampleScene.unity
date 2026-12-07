@@ -342,13 +342,13 @@ MonoBehaviour:
   ratHeight: 0.4
   ratStepOffset: 0.35
   furniture:
-  - prefab: {fileID: 919132149155446097, guid: deb8e6f45d1e1fa44ab52e6029f61e62, type: 3}
+  - prefab: {fileID: 8859945679838758676, guid: 06654a3daf7c64395b560e27fb69d76c, type: 3}
     weight: 1
     surfaceTop: 0
-  - prefab: {fileID: 919132149155446097, guid: a7f92d9965882fa4384f703a43cbc288, type: 3}
+  - prefab: {fileID: 5755169639129986111, guid: caddec42455294ebf83c9c66368443df, type: 3}
     weight: 1
     surfaceTop: 0
-  - prefab: {fileID: 919132149155446097, guid: 286f6453590f97b409f3639726a9c2c5, type: 3}
+  - prefab: {fileID: 3463384500147953134, guid: 7017a8f56661b4150833292dae1cfe05, type: 3}
     weight: 1
     surfaceTop: 0
   - prefab: {fileID: 919132149155446097, guid: 954928407e9d6404dbae9bb0fa2a0e77, type: 3}
@@ -357,7 +357,7 @@ MonoBehaviour:
   - prefab: {fileID: 919132149155446097, guid: bf3ceaa6c273e15479cc78162e2333a6, type: 3}
     weight: 1
     surfaceTop: 0
-  - prefab: {fileID: 919132149155446097, guid: 6455c85f2416f6b4c848eda96009276b, type: 3}
+  - prefab: {fileID: 2560813834052726693, guid: 8dd6952a5b351429a9a36b54a0fa2b5f, type: 3}
     weight: 1
     surfaceTop: 0.9
   floorProps:
@@ -414,6 +414,13 @@ MonoBehaviour:
     weight: 1
     surfaceTop: 0
   cheeseInvisibleSeconds: 10
+  speedCheeseChance: 0.35
+  speedBoostSeconds: 8
+  speedBoostMultiplier: 1.8
+  speedCheeseColor: {r: 1, g: 0.45, b: 0.05, a: 1}
+  rottenCheeseChance: 0.2
+  rottenSlowSeconds: 6
+  rottenSlowMultiplier: 0.5
   hazards:
   - prefab: {fileID: 919132149155446097, guid: 15d5be68aded3ea46b15f49e23e5adc8, type: 3}
     weight: 1
@@ -448,6 +455,7 @@ MonoBehaviour:
   viewDistance: 6
   viewAngle: 110
   grabDistance: 0.9
+  scientistHoverBoots: 1
   buildCeiling: 1
   ceilingTile: {fileID: 0}
   ceilingHeight: 0
