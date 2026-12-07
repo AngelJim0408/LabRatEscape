@@ -430,7 +430,7 @@ MonoBehaviour:
   roomSizeTiles: {x: 3, y: 5}
   extraDoorwayChance: 0.35
   countsPerArea: 96
-  furnitureCount: {x: 6, y: 9}
+  furnitureCount: {x: 2, y: 5}
   floorPropCount: {x: 4, y: 8}
   wallPieceCount: {x: 2, y: 4}
   hazardCount: {x: 1, y: 3}
@@ -442,7 +442,6 @@ MonoBehaviour:
   maxSurfaceTop: 1.5
   clearance: 0.3
   stepGap: 0.03
-  patrolPoints: {x: 3, y: 5}
   scientistRadius: 0.4
   walkSpeed: 1.2
   chaseSpeed: 2.6
